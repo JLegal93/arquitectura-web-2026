@@ -1,0 +1,88 @@
+openapi: 3.1.0
+
+info:
+  title: Auth Service API
+  version: 1.0.0
+  description: JWT Authentication and Authorization Service
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+paths:
+
+  /v2/auth/token:
+    post:
+      summary: Emit JWT using client credentials
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - client_id
+                - client_secret
+              properties:
+                client_id:
+                  type: string
+                client_secret:
+                  type: string
+      responses:
+        '200':
+          description: Token generated
+        '401':
+          description: Invalid credentials
+
+  /v2/auth/revoke:
+    post:
+      summary: Revoke token using jti
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - jti
+              properties:
+                jti:
+                  type: string
+      responses:
+        '200':
+          description: Token revoked
+        '401':
+          description: Unauthorized
+
+  /v2/search:
+    get:
+      summary: Search contacts
+      security:
+        - bearerAuth:
+            - search:read
+
+  /v2/audit/events:
+    get:
+      summary: Read audit events
+      security:
+        - bearerAuth:
+            - audit:read
+
+  /v2/export:
+    post:
+      summary: Create export
+      security:
+        - bearerAuth:
+            - export:write
+
+    get:
+      summary: Read export status
+      security:
+        - bearerAuth:
+            - export:read

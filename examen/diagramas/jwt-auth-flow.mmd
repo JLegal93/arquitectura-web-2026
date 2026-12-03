@@ -1,0 +1,26 @@
+sequenceDiagram
+    autonumber
+
+    actor Client
+    participant Gateway as Nginx Gateway
+    participant Auth as auth-svc
+    participant Search as search-svc
+
+    Client->>Gateway: GET /v2/search + Bearer JWT
+
+    Gateway->>Auth: Validar JWT y scope
+
+    alt Token válido
+        Auth-->>Gateway: 200 OK
+        Gateway->>Search: Reenvía petición
+        Search-->>Gateway: Resultado
+        Gateway-->>Client: 200 OK
+    else Token inválido
+        Auth-->>Gateway: 401 Unauthorized
+        Gateway-->>Client: 401 Unauthorized
+    else Scope insuficiente
+        Auth-->>Gateway: 403 Forbidden
+        Gateway-->>Client: 403 Forbidden
+    else auth-svc no disponible
+        Gateway-->>Client: 503 Service Unavailable
+    end
