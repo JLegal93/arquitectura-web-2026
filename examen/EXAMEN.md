@@ -262,3 +262,130 @@ Modificaciones realizadas:
 - Respuesta `403 Forbidden` para scope insuficiente.
 - Respuesta `503 Service Unavailable` cuando `auth-svc` no está disponible.
 - Uso de `WWW-Authenticate: Bearer` para errores de autenticación.
+
+# Parte 3 – Pruebas
+
+Durante la validación de la Variante C se realizaron pruebas funcionales sobre `auth-svc` y su integración con el API Gateway.
+
+Obtención de token mediante Client Credentials:
+
+```bash
+curl -X POST http://localhost:8084/v2/auth/token \
+-H "Content-Type: application/json" \
+-d '{"client_id":"search-reader","client_secret":"search-secret"}'
+```
+
+Resultado:
+
+```json
+{
+  "access_token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzY29wZSI6InNlYXJjaDpyZWFkIiwic3ViIjoic2VhcmNoLXJlYWRlciIsImV4cCI6MTc5NjI2NjQyMCwiaWF0IjoxNzk2MjY1NTIwLCJqdGkiOiJzZWFyY2gtcmVhZGVyLTIwMjYxMjAzMDIzODQwIn0.au4t0L0Ut917hocSxuAs9Bz_O3fXL06rm2NUrJWvKd0",
+  "expires_in":900,
+  "token_type":"Bearer"
+}
+```
+
+Claims verificados:
+
+```json
+{
+  "scope":"search:read",
+  "sub":"search-reader",
+  "exp":1796266420,
+  "iat":1796265520,
+  "jti":"search-reader-20261203023840"
+}
+```
+
+Validación de acceso con token válido:
+
+```bash
+curl -i http://localhost:8084/internal/auth/validate \
+-H "Authorization: Bearer $TOKEN" \
+-H "X-Required-Scope: search:read"
+```
+
+Resultado:
+
+```text
+HTTP/1.1 200 OK
+```
+
+Validación con token inválido:
+
+```bash
+curl -i http://localhost:8084/internal/auth/validate \
+-H "Authorization: Bearer invalido"
+```
+
+Resultado:
+
+```text
+HTTP/1.1 401 Unauthorized
+
+invalid token
+```
+
+Validación con scope insuficiente:
+
+```bash
+curl -i http://localhost:8084/internal/auth/validate \
+-H "Authorization: Bearer $TOKEN" \
+-H "X-Required-Scope: export:write"
+```
+
+Resultado:
+
+```text
+HTTP/1.1 403 Forbidden
+
+forbidden
+```
+
+Revocación de token mediante jti:
+
+```bash
+curl -X POST http://localhost:8084/v2/auth/revoke \
+-H "Content-Type: application/json" \
+-d '{"jti":"search-reader-20261203024147"}'
+```
+
+Resultado:
+
+```json
+{
+  "jti":"search-reader-20261203024147",
+  "status":"revoked"
+}
+```
+
+Validación de token revocado:
+
+```bash
+curl -i http://localhost:8084/internal/auth/validate \
+-H "Authorization: Bearer $TOKEN" \
+-H "X-Required-Scope: search:read"
+```
+
+Resultado:
+
+```text
+HTTP/1.1 401 Unauthorized
+
+revoked token
+```
+
+Prueba de indisponibilidad de `auth-svc` mediante detención del servicio:
+
+```bash
+curl -k -i https://proyecto-web.local/api/search
+```
+
+Resultado:
+
+```text
+HTTP/1.1 503 Service Temporarily Unavailable
+```
+
+Las pruebas verifican correctamente la emisión de JWT, validación de credenciales, validación de scopes, revocación por jti y el comportamiento del Gateway ante la caída de `auth-svc`.
+
