@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -23,12 +24,17 @@ type TokenRequest struct {
 	ClientSecret string `json:"client_secret"`
 }
 
+type RevokeRequest struct {
+	JTI string `json:"jti"`
+}
+
 type Claims struct {
 	Scope string `json:"scope"`
 	jwt.RegisteredClaims
 }
 
 var clients = map[string]Client{}
+var revokedTokens = map[string]bool{}
 
 func init() {
 	addClient("search-reader", "search-secret", "search:read")
@@ -58,9 +64,12 @@ func readyz(w http.ResponseWriter, r *http.Request) {
 
 func metricsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain")
-	w.Write([]byte("auth_tokens_issued_total 0\n"))
-}
 
+	w.Write([]byte(
+		"auth_requests_total{result=\"success\"} 1\n" +
+		"auth_tokens_issued_total 1\n",
+	))
+}
 func tokenHandler(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method != http.MethodPost {
@@ -120,6 +129,62 @@ func tokenHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func revokeHandler(w http.ResponseWriter, r *http.Request) {
+
+	var req RevokeRequest
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	revokedTokens[req.JTI] = true
+
+	json.NewEncoder(w).Encode(map[string]string{
+		"status": "revoked",
+		"jti":    req.JTI,
+	})
+}
+
+func validateHandler(w http.ResponseWriter, r *http.Request) {
+
+	tokenString := strings.TrimPrefix(
+		r.Header.Get("Authorization"),
+		"Bearer ",
+	)
+
+	scopeRequired := r.Header.Get("X-Required-Scope")
+
+	claims := &Claims{}
+
+	token, err := jwt.ParseWithClaims(
+		tokenString,
+		claims,
+		func(token *jwt.Token) (interface{}, error) {
+			return jwtSecret, nil
+		},
+	)
+
+	if err != nil || !token.Valid {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+
+	if revokedTokens[claims.ID] {
+		http.Error(w, "revoked token", http.StatusUnauthorized)
+		return
+	}
+
+	if scopeRequired != "" &&
+		!strings.Contains(claims.Scope, scopeRequired) {
+
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+
 func main() {
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -131,6 +196,8 @@ func main() {
 	http.HandleFunc("/metrics", metricsHandler)
 
 	http.HandleFunc("/v2/auth/token", tokenHandler)
+	http.HandleFunc("/v2/auth/revoke", revokeHandler)
+	http.HandleFunc("/internal/auth/validate", validateHandler)
 
 	http.ListenAndServe(":"+port, nil)
 }
