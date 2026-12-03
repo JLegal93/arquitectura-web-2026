@@ -226,3 +226,39 @@ Resultado:
 auth_requests_total{result="success"} 1
 auth_tokens_issued_total 1
 ```
+## Artefactos implementados
+
+### Nuevo microservicio
+
+Se desarrolló un nuevo servicio de autenticación:
+
+```text
+examen/services/auth-svc/main.go
+```
+
+Funcionalidades implementadas:
+
+- Emisión de JWT mediante Client Credentials.
+- Validación de credenciales con bcrypt.
+- Inclusión de claims requeridos (`sub`, `scope`, `iat`, `exp`, `jti`).
+- Validación de tokens.
+- Revocación mediante `jti`.
+- Validación de scopes.
+- Exposición de métricas de autenticación.
+
+### Configuración del API Gateway
+
+Archivo documentado:
+
+```text
+examen/nginx/default.conf
+```
+
+Modificaciones realizadas:
+
+- Integración mediante `auth_request`.
+- Protección de rutas del gateway.
+- Respuesta `401 Unauthorized` para token ausente o inválido.
+- Respuesta `403 Forbidden` para scope insuficiente.
+- Respuesta `503 Service Unavailable` cuando `auth-svc` no está disponible.
+- Uso de `WWW-Authenticate: Bearer` para errores de autenticación.
