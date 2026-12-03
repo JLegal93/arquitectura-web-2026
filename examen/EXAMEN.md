@@ -389,3 +389,153 @@ HTTP/1.1 503 Service Temporarily Unavailable
 
 Las pruebas verifican correctamente la emisión de JWT, validación de credenciales, validación de scopes, revocación por jti y el comportamiento del Gateway ante la caída de `auth-svc`.
 
+# Parte 4 – Evidencia Operativa
+
+## EX-C-E1 – Validación funcional y operativa
+
+Arquitectura utilizada durante las pruebas:
+
+```text
+VM-1 (192.168.1.25)
+- Nginx Gateway
+- HTTPS
+- PocketBase
+
+VM-2 (192.168.1.26)
+- auth-svc
+```
+
+### Tabla de llamadas HTTPS reales
+
+| Evidencia | Endpoint | HTTP | client_id | jti |
+|-----------|----------|------|-----------|-----|
+| EX-C-E1-01 | /v2/search | 200 | search-reader | search-reader-20261203045314 |
+| EX-C-E1-02 | /v2/search | 401 | N/A | N/A |
+| EX-C-E1-03 | /internal/auth/validate | 403 | search-reader | search-reader-20261203045314 |
+| EX-C-E1-04 | /v2/search | 503 | search-reader | search-reader-20261203045314 |
+| EX-C-E1-05 | /v2/search | 403 | auditor | auditor-20261203050614 |
+| EX-C-E1-06 | /v2/export | 403 | auditor | auditor-20261203050614 |
+| EX-C-E1-07 | /v2/search | 403 | exporter | exporter-20261203050940 |
+| EX-C-E1-08 | /v2/search | 401 | N/A | N/A |
+| EX-C-E1-09 | /internal/auth/validate | 200 | exporter | exporter-20261203050940 |
+| EX-C-E1-10 | /internal/auth/validate | 200 | exporter | exporter-20261203050940 |
+
+### JWT utilizados
+
+#### search-reader
+
+```json
+{
+  "scope": "search:read",
+  "sub": "search-reader",
+  "exp": 1796274494,
+  "iat": 1796273594,
+  "jti": "search-reader-20261203045314"
+}
+```
+
+#### auditor
+
+```json
+{
+  "scope": "audit:read",
+  "sub": "auditor",
+  "exp": 1796275274,
+  "iat": 1796274374,
+  "jti": "auditor-20261203050614"
+}
+```
+
+#### exporter
+
+```json
+{
+  "scope": "export:read export:write",
+  "sub": "exporter",
+  "exp": 1796275480,
+  "iat": 1796274580,
+  "jti": "exporter-20261203050940"
+}
+```
+
+### Medición de rendimiento
+
+#### Con validación JWT habilitada
+
+```bash
+ab -n 100 -c 1 \
+-H "Authorization: Bearer $TOKEN" \
+-k https://proyecto-web.local/v2/search
+```
+
+Resultado:
+
+```text
+Requests per second: 112.42
+Time per request: 8.895 ms
+Failed requests: 0
+p95: 18 ms
+```
+
+#### Sin validación JWT
+
+```bash
+ab -n 100 -c 1 \
+-k https://proyecto-web.local/v2/search
+```
+
+Resultado:
+
+```text
+Requests per second: 212.91
+Time per request: 4.697 ms
+Failed requests: 0
+p95: 6 ms
+```
+
+### Escenario de falla y recuperación
+
+Prueba ejecutada:
+
+```bash
+while true
+do
+  date
+  curl -k -s -o /dev/null -w "%{http_code}\n" \
+  https://proyecto-web.local/v2/search \
+  -H "Authorization: Bearer $TOKEN"
+  sleep 2
+done
+```
+
+Durante la ejecución se detuvo `auth-svc` en la VM-2.
+
+Resultados observados:
+
+```text
+401
+401
+401
+...
+503
+503
+503
+...
+401
+401
+401
+```
+
+Durante la indisponibilidad de `auth-svc` ninguna petición fue aceptada por el Gateway.
+
+Al restablecer el servicio, el Gateway volvió a aplicar correctamente la validación de autenticación.
+
+### Archivos de evidencia
+
+Los scripts utilizados durante las verificaciones operativas se almacenan en:
+
+```text
+examen/evidencia/jlegal@equipo-vm ~arquitectura-web-2026cnaservicesauth-svc.txt
+```
+
+para permitir la repetición de las pruebas descritas en este documento.
