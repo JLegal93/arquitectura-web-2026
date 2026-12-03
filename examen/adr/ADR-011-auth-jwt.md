@@ -1,10 +1,5 @@
 # ADR-011 - Validación centralizada de JWT mediante auth-svc
-
-## Estado
-
-Aceptado.
-
-## Contexto
+## Descripción
 
 La variante C requiere incorporar autenticación y autorización basada en JWT para todas las rutas expuestas bajo `/v2/*` sin modificar el monolito PocketBase.
 
