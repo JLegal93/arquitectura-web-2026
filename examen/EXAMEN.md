@@ -105,7 +105,7 @@ Comportamientos verificados:
 ### Evidencia
 
 ```bash
-curl -k -i https://proyecto-web.local/api/search
+curl -k -i https://proyecto-web.local/v2/search
 ```
 
 Resultado:
@@ -128,7 +128,7 @@ Comportamiento verificado:
 ### Evidencia
 
 ```bash
-curl -k -i https://proyecto-web.local/api/search
+curl -k -i https://proyecto-web.local/v2/search
 ```
 
 Resultado:
@@ -378,7 +378,7 @@ revoked token
 Prueba de indisponibilidad de `auth-svc` mediante detención del servicio:
 
 ```bash
-curl -k -i https://proyecto-web.local/api/search
+curl -k -i https://proyecto-web.local/v2/search
 ```
 
 Resultado:
